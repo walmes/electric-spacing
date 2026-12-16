@@ -40,7 +40,41 @@
 
 (require 'electric-spacing)
 
-(declare-function ess-indent-or-complete "ess-mode")
+(defgroup electric-spacing-r nil
+  "Electric spacing rules for R."
+  :group 'electric-spacing
+  :prefix "electric-spacing-r-")
+
+(defcustom electric-spacing-r-shortcuts
+  '(matrix-product integer-division pipe superassign)
+  "Shortcuts typed as a doubled operator in R.
+Each symbol in the list turns one shortcut on:
+  - `matrix-product':   `**' gives ` %*% ';
+  - `integer-division': `//' gives ` %/% ';
+  - `pipe':             `>>' gives the pipe in `electric-spacing-r-pipe';
+  - `superassign':      `<<' gives ` <<- '.
+With a shortcut off, the doubled operator is inserted as typed."
+  :type '(set (const :tag "** gives %*%" matrix-product)
+              (const :tag "// gives %/%" integer-division)
+              (const :tag ">> gives the pipe" pipe)
+              (const :tag "<< gives <<-" superassign))
+  :group 'electric-spacing-r)
+
+(defcustom electric-spacing-r-pipe "%>%"
+  "Pipe inserted by the `>>' shortcut.  See `electric-spacing-r-shortcuts'."
+  :type '(choice (const :tag "magrittr %>%" "%>%")
+                 (const :tag "native |>" "|>")
+                 (string :tag "Other"))
+  :group 'electric-spacing-r)
+
+(defcustom electric-spacing-r-pipe-newline t
+  "If non-nil, the `>>' shortcut also breaks the line after the pipe."
+  :type 'boolean
+  :group 'electric-spacing-r)
+
+(defun electric-spacing-r--shortcut-p (shortcut)
+  "Return non-nil if SHORTCUT is in `electric-spacing-r-shortcuts'."
+  (memq shortcut electric-spacing-r-shortcuts))
 
 (defvar electric-spacing-r-rules
   '((?= . electric-spacing-r-=)
@@ -85,11 +119,8 @@
   ;; `----
   (cond ((electric-spacing-looking-back "% *")
          (electric-spacing-insert "*" 'middle))
-        ((electric-spacing-looking-back " \\* *")
-         (fixup-whitespace)
-         (delete-char -1)
-         (fixup-whitespace)
-         (insert " %*% "))
+        ((and (electric-spacing-r--shortcut-p 'matrix-product)
+              (electric-spacing-replace-back "\\s-*\\* *" "%*%" 'both)))
         ((electric-spacing-looking-back "[~.] *")
          (electric-spacing-insert "*" 'both))
         (t
@@ -175,7 +206,7 @@
   ;; | 5 -> x
   ;; | 5 ->> x
   ;; | x |> f()
-  ;; | iris >> = iris %>%
+  ;; | iris >> = iris %>%    <- see `electric-spacing-r-shortcuts'
   ;; |     filter(...)
   ;; `----
   (cond ((looking-at " *=")
@@ -189,12 +220,12 @@
         ((electric-spacing-just-inserted-p ?|)
          ;; The native pipe.
          (electric-spacing-replace-back "\\s-*| *" "|>"))
-        ((electric-spacing-looking-back " > *")
-         (fixup-whitespace)
-         (delete-char -1)
-         (fixup-whitespace)
-         (insert " %>%\n")
-         (ess-indent-or-complete))
+        ((and (electric-spacing-r--shortcut-p 'pipe)
+              (electric-spacing-looking-back " > *"))
+         (electric-spacing-replace-back "\\s-*> *" electric-spacing-r-pipe 'both)
+         (when electric-spacing-r-pipe-newline
+           (delete-horizontal-space)
+           (newline-and-indent)))
         (t
          (electric-spacing-insert ">"))))
 
@@ -207,11 +238,8 @@
   ;; `----
   (cond ((looking-at " *=")
          (electric-spacing-insert "<" 'before))
-        ((electric-spacing-looking-back " < *")
-         (fixup-whitespace)
-         (delete-char -1)
-         (fixup-whitespace)
-         (insert " <<- "))
+        ((and (electric-spacing-r--shortcut-p 'superassign)
+              (electric-spacing-replace-back "\\s-*< *" "<<-" 'both)))
         (t
          (electric-spacing-insert "<"))))
 
@@ -322,7 +350,8 @@
   ;; | 10 / -5
   ;; | 5 // 3 = 5 %/% 3
   ;; `----
-  (unless (electric-spacing-replace-back "\\s-*/ *" "%/%" 'both)
+  (unless (and (electric-spacing-r--shortcut-p 'integer-division)
+               (electric-spacing-replace-back "\\s-*/ *" "%/%" 'both))
     (electric-spacing-insert "/")))
 
 (defun electric-spacing-r-{ ()

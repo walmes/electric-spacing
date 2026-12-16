@@ -178,7 +178,19 @@ LANG is `r' or `python'."
   "Shortcuts typed as a doubled operator."
   ("a**b"       "a %*% b")
   ("a//b"       "a %/% b")
-  ("x<<1"       "x <<- 1"))
+  ("x<<1"       "x <<- 1")
+  ("x>>f()"     "x %>%\n  f()"))
+
+(ert-deftest es-r-shortcut-options ()
+  "Shortcuts can be turned off and the pipe changed."
+  (skip-unless (featurep 'ess-r-mode))
+  (let ((electric-spacing-r-shortcuts nil))
+    (should (equal (es-test-result 'r "a**b") "a ** b"))
+    (should (equal (es-test-result 'r "a//b") "a // b"))
+    (should (equal (es-test-result 'r "x<<-1") "x <<- 1")))
+  (let ((electric-spacing-r-pipe "|>")
+        (electric-spacing-r-pipe-newline nil))
+    (should (equal (es-test-result 'r "x>>f()") "x |> f()"))))
 
 (es-deftest es-r-untouched r
   "Things that must be left alone."
