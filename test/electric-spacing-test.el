@@ -161,6 +161,19 @@ LANG is `r' or `python'."
   ;; The native pipe as inserted by a keyboard macro " |>".
   ("x |>f()"        "x |> f()"))
 
+(es-deftest es-r-new-operators r
+  "Operators added in version 6."
+  ("dt[,x:=1]"          "dt[, x := 1]")
+  ("a:=b"               "a := b")
+  ("a := b"             "a := b")
+  ("1:10"               "1:10")
+  ("if(a){b}else{c}"    "if (a) {b} else {c}")
+  ("if(a){b}else if(c){d}" "if (a) {b} else if (c) {d}")
+  ("x|>f()"             "x |> f()")
+  ("f(!!x)"             "f(!!x)")
+  ("x<-!!y"             "x <- !!y")
+  ("mutate(df,!!!args)" "mutate(df, !!!args)"))
+
 (es-deftest es-r-shortcuts r
   "Shortcuts typed as a doubled operator."
   ("a**b"       "a %*% b")

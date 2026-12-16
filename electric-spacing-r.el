@@ -43,7 +43,7 @@
 (declare-function ess-indent-or-complete "ess-mode")
 
 (defvar electric-spacing-r-rules
-  '((?= . electric-spacing-self-insert-command)
+  '((?= . electric-spacing-r-=)
     (?| . electric-spacing-self-insert-command)
     (?& . electric-spacing-self-insert-command)
     (?+ . electric-spacing-r-+)
@@ -62,6 +62,18 @@
 
 ;;----------------------------------------------------------------------
 ;; Arithmetic operators.
+
+(defun electric-spacing-r-= ()
+  "Insert `=' in R code."
+  ;; ,----[ cases ]
+  ;; | a = b
+  ;; | a == b
+  ;; | a <= b, a >= b, a != b
+  ;; | dt[, x := 1]       <- data.table / rlang
+  ;; `----
+  (unless (and (electric-spacing-looking-back "\\(?:^\\|[^:]\\):\\s-*")
+               (electric-spacing-replace-back "\\s-*:\\s-*" ":="))
+    (electric-spacing-insert "=")))
 
 (defun electric-spacing-r-* ()
   "Insert `*' in R code."
@@ -162,6 +174,7 @@
   ;; | 5 >= 7
   ;; | 5 -> x
   ;; | 5 ->> x
+  ;; | x |> f()
   ;; | iris >> = iris %>%
   ;; |     filter(...)
   ;; `----
@@ -173,6 +186,9 @@
         ((electric-spacing-just-inserted-p ?-)
          ;; `-' immediately followed by `>' is a right assignment.
          (electric-spacing-replace-back "\\s-*- *" "->"))
+        ((electric-spacing-just-inserted-p ?|)
+         ;; The native pipe.
+         (electric-spacing-replace-back "\\s-*| *" "|>"))
         ((electric-spacing-looking-back " > *")
          (fixup-whitespace)
          (delete-char -1)
@@ -315,8 +331,9 @@
   ;; | for (i in 1:10) { ...
   ;; | function(x) { ...
   ;; | repeat { ...
-  ;; | else { ...
+  ;; | } else { ...      <- typed as `}else{'
   ;; `----
+  (electric-spacing-r--space-else)
   (if (or (electric-spacing-looking-back
            "\\(?:^\\|[^[:alnum:]_.]\\)\\(?:repeat\\|else\\) *")
           (electric-spacing-looking-back ") *"))
@@ -329,12 +346,21 @@
   ;; | for (i in 1:10) { ...
   ;; | if (x == 2) { ...
   ;; | while (x < 10) { ...
+  ;; | } else if (x) {   <- typed as `}else if('
   ;; | iff(x)       <- not a keyword, no space
   ;; `----
+  (electric-spacing-r--space-else)
   (if (electric-spacing-looking-back
        "\\(?:^\\|[^[:alnum:]_.]\\)\\(?:for\\|if\\|while\\) *")
       (electric-spacing-insert "(" 'before)
     (insert "(")))
+
+(defun electric-spacing-r--space-else ()
+  "Turn `}else' before point on this line into `} else'."
+  (save-excursion
+    (when (re-search-backward "}\\(else\\)\\_>" (line-beginning-position) t)
+      (goto-char (match-beginning 1))
+      (insert " "))))
 
 (provide 'electric-spacing-r)
 
