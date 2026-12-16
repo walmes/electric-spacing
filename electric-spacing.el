@@ -1,9 +1,13 @@
-;;; electric-spacing.el --- Insert operators with surrounding spaces smartly
+;;; electric-spacing.el --- Insert operators with surrounding spaces smartly  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2004, 2005, 2007-2016 Free Software Foundation, Inc.
 
 ;; Author: William Xu <william.xwl@gmail.com>
-;; Version: 5.0
+;; Maintainer: Walmes Zeviani
+;; Version: 6.0
+;; Package-Requires: ((emacs "27.1"))
+;; Keywords: convenience, languages
+;; URL: https://github.com/walmes/electric-spacing
 
 ;; This program is free software; you can redistribute it and/or modify
 ;; it under the terms of the GNU General Public License as published by
@@ -16,418 +20,198 @@
 ;; General Public License for more details.
 
 ;; You should have received a copy of the GNU General Public License
-;; along with EMMS; see the file COPYING.  If not, write to the
+;; along with this program; see the file COPYING.  If not, write to the
 ;; Free Software Foundation, Inc., 51 Franklin St, Fifth Floor,
 ;; Boston, MA 02110-1301, USA.
 
 ;;; Commentary:
 
-;; Smart Operator mode is a minor mode which automatically inserts
-;; surrounding spaces around operator symbols.  For example, `='
-;; becomes ` = ', `+=' becomes ` += '.  This is most handy for writing
-;; C-style source code. Also follows the R-style when in ess-mode.
+;; Electric Spacing is a minor mode that inserts spaces around
+;; operators while you type.  For example, typing
 ;;
-;; Type `M-x electric-spacing-mode' to toggle this minor mode.
+;;     a=10*5+2
+;;
+;; results in
+;;
+;;     a = 10 * 5 + 2
+;;
+;; This file is the engine: the minor mode, the insertion helpers and
+;; the choice of the rules for the current major mode.  The rules of
+;; each language live in their own file:
+;;
+;;   - `electric-spacing-r.el'      for R (ESS);
+;;   - `electric-spacing-python.el' for Python.
+;;
+;; The language file is loaded on demand, when the mode is turned on in
+;; a buffer of that language (see `electric-spacing-languages').
+;;
+;; How it works: after a character is self-inserted, the function
+;; `electric-spacing-post-self-insert-function' looks the character up
+;; in `electric-spacing-rules'.  If there is a rule for it, the
+;; character is deleted and the rule function inserts it again, now
+;; with the spaces it decides on.
+;;
+;; Type `M-x electric-spacing-mode' to toggle the mode, or add it to a
+;; major mode hook, e.g.:
+;;
+;;     (add-hook 'ess-r-mode-hook #'electric-spacing-mode)
+;;     (add-hook 'python-base-mode-hook #'electric-spacing-mode)
 
-;;; Acknowledgements
+;;; Acknowledgements:
 
 ;; Nikolaj Schumacher <n_schumacher@web.de>, for suggesting
 ;; reimplementing as a minor mode and providing an initial patch for
 ;; that.
+;;
+;; Walmes Zeviani adapted the package to R (ESS) and Python.
 
 ;;; Code:
 
-(require 'cc-mode)
-(require 'thingatpt)
+(require 'electric)
+(require 'seq)
 
-;;; electric-spacing minor mode
+;;----------------------------------------------------------------------
+;; Options.
+
+(defgroup electric-spacing nil
+  "Insert operators with surrounding spaces."
+  :group 'electricity
+  :prefix "electric-spacing-")
+
+(defcustom electric-spacing-docs t
+  "If non-nil, leave strings and comments alone.
+When this is non-nil (the default), no spacing rule runs while point
+is inside a string or a comment, so what you type there is kept as
+is.  When nil, the rules run everywhere."
+  :type 'boolean
+  :group 'electric-spacing)
 
 (defcustom electric-spacing-double-space-docs t
   "Enable double spacing of . in document lines - e,g, type '.' => get '.  '."
   :type 'boolean
-  :group 'electricity)
+  :group 'electric-spacing)
 
-(defcustom electric-spacing-docs t
-  "Enable electric-spacing in strings and comments."
-  :type 'boolean
-  :group 'electricity)
+(defcustom electric-spacing-languages
+  '((ess-mode         electric-spacing-r      electric-spacing-r-rules)
+    (python-base-mode electric-spacing-python electric-spacing-python-rules)
+    (python-mode      electric-spacing-python electric-spacing-python-rules))
+  "Languages supported by `electric-spacing-mode'.
+Each element is (MAJOR-MODE FEATURE RULES).  When the mode is turned
+on in a buffer whose major mode is MAJOR-MODE or derives from it,
+FEATURE is required and the value of the variable RULES becomes the
+buffer's `electric-spacing-rules'.  The first matching element wins."
+  :type '(repeat (list (symbol :tag "Major mode")
+                       (symbol :tag "Feature")
+                       (symbol :tag "Rules variable")))
+  :group 'electric-spacing)
 
-(defvar electric-spacing-rules
-  '((?= . electric-spacing-self-insert-command)
-    (?| . electric-spacing-self-insert-command)
-  ;  (?^ . electric-spacing-self-insert-command)
-    (?< . electric-spacing-<)
-    (?> . electric-spacing->)
-    (?% . electric-spacing-%)
-    (?+ . electric-spacing-+)
-    (?- . electric-spacing--)
-    (?* . electric-spacing-*)
-    (?& . electric-spacing-&)
-    (?? . electric-spacing-?)
-    (?! . electric-spacing-!)
-    ;; (?, . electric-spacing-\,)
-    (?~ . electric-spacing-~)
-  ;  (?/ . electric-spacing-/)
-  ;  (?: . electric-spacing-:)
-  ;  (?. . electric-spacing-.)
-  ))
+;;----------------------------------------------------------------------
+;; Minor mode.
 
-(defun electric-spacing-post-self-insert-function ()
-  (when (electric-spacing-should-run?)
-    (let ((rule (cdr (assq last-command-event electric-spacing-rules))))
-      (when rule
-        (goto-char (electric--after-char-pos))
-        (delete-char -1)
-        (funcall rule)))))
+(defvar-local electric-spacing-rules nil
+  "Alist of (CHAR . FUNCTION) used in the current buffer.
+After CHAR is self-inserted, it is deleted and FUNCTION is called
+with no arguments to insert it again with the proper spacing.  Set
+by `electric-spacing-mode' from `electric-spacing-languages'.")
+
+(defun electric-spacing--language-rules ()
+  "Return the rules for the current major mode, loading them if needed.
+Return nil if the major mode is not in `electric-spacing-languages'."
+  (let ((entry (seq-find (lambda (lang) (derived-mode-p (car lang)))
+                         electric-spacing-languages)))
+    (when entry
+      (require (nth 1 entry))
+      (symbol-value (nth 2 entry)))))
 
 ;;;###autoload
 (define-minor-mode electric-spacing-mode
   "Toggle automatic surrounding space insertion (Electric Spacing mode).
-   With a prefix argument ARG, enable Electric Spacing mode if
-   ARG is positive, and disable it otherwise.  If called from
-   Lisp, enable the mode if ARG is omitted or nil.
 
-   This is a local minor mode.  When enabled, typing an operator
-   automatically inserts surrounding spaces.  e.g., `=' becomes `
-   = ',`+=' becomes ` += '.  This is very handy for many
-   programming languages."
+This is a local minor mode.  When enabled, typing an operator
+automatically inserts surrounding spaces, e.g., `=' becomes ` = '
+and `+=' becomes ` += '.  The rules depend on the major mode; see
+`electric-spacing-languages'."
   :global nil
-  :group 'electricity
+  :group 'electric-spacing
   :lighter " _+_"
-
-  ;; body
   (if electric-spacing-mode
-      (add-hook 'post-self-insert-hook
-                #'electric-spacing-post-self-insert-function nil t)
+      (progn
+        (setq electric-spacing-rules (electric-spacing--language-rules))
+        (unless electric-spacing-rules
+          (message "electric-spacing: no rules for `%s'" major-mode))
+        (add-hook 'post-self-insert-hook
+                  #'electric-spacing-post-self-insert-function nil t))
     (remove-hook 'post-self-insert-hook
                  #'electric-spacing-post-self-insert-function t)))
 
+(defun electric-spacing--after-char-pos ()
+  "Return the position just after the character last self-inserted."
+  (if (fboundp 'electric--after-char-pos)
+      (electric--after-char-pos)
+    (point)))
+
+(defun electric-spacing-post-self-insert-function ()
+  "Apply the rule of the character just typed, if there is one.
+Meant for `post-self-insert-hook'."
+  (when (electric-spacing-should-run?)
+    (let ((rule (cdr (assq last-command-event electric-spacing-rules))))
+      (when rule
+        (goto-char (electric-spacing--after-char-pos))
+        (delete-char -1)
+        (funcall rule)))))
+
+;;----------------------------------------------------------------------
+;; Helpers for the rule functions.
+
+(defun electric-spacing-document? ()
+  "Return non-nil if point is inside a string or a comment."
+  (nth 8 (syntax-ppss)))
+
+(defun electric-spacing-should-run? ()
+  "Return non-nil if the spacing rules should run at point."
+  (or (not electric-spacing-docs)
+      (not (electric-spacing-document?))))
+
+(defun electric-spacing-operators-regexp ()
+  "Return a regexp matching any character that has a rule."
+  (regexp-opt (mapcar (lambda (rule) (char-to-string (car rule)))
+                      electric-spacing-rules)))
+
 (defun electric-spacing-self-insert-command ()
-  "Insert character with surrounding spaces."
+  "Insert the character just typed with surrounding spaces."
   (electric-spacing-insert (string last-command-event)))
 
 (defun electric-spacing-insert (op &optional only-where)
-  "See `electric-spacing-insert-1'."
+  "Delete the spaces around point and insert OP with new spaces.
+See `electric-spacing-insert-1' for ONLY-WHERE."
   (delete-horizontal-space)
-  (cond ((and (electric-spacing-lispy-mode?)
-              (not (electric-spacing-document?)))
-         (electric-spacing-lispy op))
-        (t
-         (electric-spacing-insert-1 op only-where))))
+  (electric-spacing-insert-1 op only-where))
 
 (defun electric-spacing-insert-1 (op &optional only-where)
   "Insert operator OP with surrounding spaces.
-   e.g., `=' becomes ` = ', `+=' becomes ` += '.
-    - When `only-where' is 'after, we will insert space at back only;
-    - when `only-where' is 'before, we will insert space at front only;
-    - when `only-where' is 'middle, we will not insert space."
+For example, `=' becomes ` = ', `+=' becomes ` += '.  ONLY-WHERE
+controls where the spaces go:
+  - `before': insert a space before OP only;
+  - `after':  insert a space after OP only;
+  - `both':   insert a space before and after OP;
+  - `middle': insert no space at all;
+  - nil:      insert a space after OP, and one before it unless OP
+              follows another operator (so `=' after `<' gives `<=')
+              or starts the line."
   (pcase only-where
-    (`before (insert " " op))
-    (`middle (insert op))
-    (`after (insert op " "))
+    ('before (insert " " op))
+    ('middle (insert op))
+    ('after  (insert op " "))
+    ('both   (insert " " op " "))
     (_
      (let ((begin? (bolp)))
-       (unless
-           (or (looking-back
-                (regexp-opt
-                 (mapcar 'char-to-string
-                         (mapcar 'car electric-spacing-rules)))
-                (line-beginning-position))
-               begin?)
+       (unless (or begin?
+                   (looking-back (electric-spacing-operators-regexp)
+                                 (line-beginning-position)))
          (insert " "))
        (insert op " ")
        (when begin?
          (indent-according-to-mode))))))
-
-(defun electric-spacing-c-types ()
-  (concat c-primitive-type-key "?"))
-
-(defun electric-spacing-document? ()
-  (nth 8 (syntax-ppss)))
-
-(defun electric-spacing-should-run? ()
-  (or (not electric-spacing-docs)
-      (not (electric-spacing-document?))))
-
-(defun electric-spacing-lispy-mode? ()
-  (derived-mode-p 'emacs-lisp-mode
-                  'lisp-mode
-                  'lisp-interaction-mode
-                  'scheme-mode))
-
-(defun electric-spacing-lispy (op)
-  "We're in a Lisp-ish mode, so let's look for parenthesis.
-   Meanwhile, if not found after ( operators are more likely to
-   be function names, so let's not get too insert-happy."
-  (cond
-   ((save-excursion
-      (backward-char 1)
-      (looking-at "("))
-    (if (equal op ",")
-        (electric-spacing-insert-1 op 'middle)
-      (electric-spacing-insert-1 op 'after)))
-   ((equal op ",")
-    (electric-spacing-insert-1 op 'before))
-   (t
-    (electric-spacing-insert-1 op 'middle))))
-
-(defconst electric-spacing-operators-regexp
-  (regexp-opt
-   (mapcar (lambda (el) (char-to-string (car el)))
-           electric-spacing-rules)))
-
-;;;---------------------------------------------------------------------
-;;; Fine Tunings - eletric-spacing-* functions.
-
-(defun electric-spacing-< ()
-  "See `electric-spacing-insert'."
-  (cond
-   ((or (and c-buffer-is-cc-mode
-             (looking-back
-              (concat "\\("
-                      (regexp-opt
-                       '("#include" "vector" "deque" "list" "map"
-                         "stack" "multimap" "set" "hash_map" "iterator"
-                         "template" "pair" "auto_ptr" "static_cast"
-                         "dynmaic_cast" "const_cast" "reintepret_cast"
-                         "#import"))
-                      "\\)\\ *")
-              (line-beginning-position)))
-        (derived-mode-p 'sgml-mode))
-    (insert "<>")
-    (backward-char))
-   (t
-    (electric-spacing-insert "<"))))
-
-(defun electric-spacing-: ()
-  "See `electric-spacing-insert'."
-  (cond (c-buffer-is-cc-mode
-         (if (looking-back "\\?.+")
-             (electric-spacing-insert ":")
-           (electric-spacing-insert ":" 'middle)))
-        ((derived-mode-p 'haskell-mode)
-         (electric-spacing-insert ":"))
-        ((derived-mode-p 'python-mode)
-         (electric-spacing-python-:))
-        ((derived-mode-p 'ess-mode)
-         (insert ":"))
-        (t
-         (electric-spacing-insert ":" 'after))))
-
-(defun electric-spacing-\, ()
-  "See `electric-spacing-insert'."
-  (electric-spacing-insert "," 'after))
-
-(defun electric-spacing-. ()
-  "See `electric-spacing-insert'."
-  (cond ((and electric-spacing-double-space-docs
-              (electric-spacing-document?))
-         (electric-spacing-insert "." 'after)
-         (insert " "))
-        ((or (looking-back "[0-9]")
-             (or (and c-buffer-is-cc-mode
-                      (looking-back "[a-z]"))
-                 (and
-                  (derived-mode-p 'python-mode 'ruby-mode)
-                  (looking-back "[a-z\)]"))
-                 (and
-                  (derived-mode-p 'js-mode 'js2-mode)
-                  (looking-back "[a-z\)$]"))))
-         (insert "."))
-        ((derived-mode-p 'cperl-mode 'perl-mode 'ruby-mode)
-         ;; Check for the .. range operator
-         (if (looking-back ".")
-             (insert ".")
-           (insert " . ")))
-        (t
-         (electric-spacing-insert "." 'after)
-         (insert " "))))
-
-(defun electric-spacing-& ()
-  "See `electric-spacing-insert'."
-  (cond (c-buffer-is-cc-mode
-         ;; ,----[ cases ]
-         ;; | char &a = b; // FIXME
-         ;; | void foo(const int& a);
-         ;; | char *a = &b;
-         ;; | int c = a & b;
-         ;; | a && b;
-         ;; `----
-         (cond ((looking-back (concat (electric-spacing-c-types) " *" ))
-                (electric-spacing-insert "&" 'after))
-               ((looking-back "= *")
-                (electric-spacing-insert "&" 'before))
-               (t
-                (electric-spacing-insert "&"))))
-        (t
-         (electric-spacing-insert "&"))))
-
-(defun electric-spacing-* ()
-  "See `electric-spacing-insert'."
-  (cond (c-buffer-is-cc-mode
-         ;; ,----[ cases ]
-         ;; | a * b;
-         ;; | char *a;
-         ;; | char **b;
-         ;; | (*a)->func();
-         ;; | *p++;
-         ;; | *a = *b;
-         ;; `----
-         (cond ((looking-back (concat (electric-spacing-c-types) " *" ))
-                (electric-spacing-insert "*" 'before))
-               ((looking-back "\\* *")
-                (electric-spacing-insert "*" 'middle))
-               ((looking-back "^[ (]*")
-                (electric-spacing-insert "*" 'middle)
-                (indent-according-to-mode))
-               ((looking-back "= *")
-                (electric-spacing-insert "*" 'before))
-               (t
-                (electric-spacing-insert "*"))))
-        ;; Handle python *args and **kwargs
-        ((derived-mode-p 'python-mode)
-         ;; Can only occur after '(' ',' or on a new line, so just check
-         ;; for those. If it's just after a comma then also insert a
-         ;; space before the *.
-         (cond ((looking-back ",")
-                (insert " *"))
-               ((looking-back "[(,^)][ \t]*[*]?")
-                (insert "*"))
-               ;; Othewise act as normal
-               (t
-                (electric-spacing-insert "*"))))
-        (t
-         (electric-spacing-insert "*"))))
-
-(defun electric-spacing-> ()
-  "See `electric-spacing-insert'."
-  (cond ((and c-buffer-is-cc-mode (looking-back " - "))
-         (delete-char -3)
-         (insert "->"))
-        (t
-         (electric-spacing-insert ">"))))
-
-(defun electric-spacing-+ ()
-  "See `electric-spacing-insert'."
-  (cond ((and c-buffer-is-cc-mode (looking-back "\\+ *"))
-         (when (looking-back "[a-zA-Z0-9_] +\\+ *")
-           (save-excursion
-             (backward-char 2)
-             (delete-horizontal-space)))
-         (electric-spacing-insert "+" 'middle)
-         (indent-according-to-mode))
-        (t
-         (electric-spacing-insert "+"))))
-
-(defun electric-spacing-- ()
-  "See `electric-spacing-insert'."
-  (cond ((and c-buffer-is-cc-mode (looking-back "\\- *"))
-         (when (looking-back "[a-zA-Z0-9_] +\\- *")
-           (save-excursion
-             (backward-char 2)
-             (delete-horizontal-space)))
-         (electric-spacing-insert "-" 'middle)
-         (indent-according-to-mode))
-        ((derived-mode-p 'ess-mode)
-         (cond ((or (looking-back "[=~,] *") (looking-back "<- *"))
-                (electric-spacing-insert "-" 'before))
-               ((looking-back "[([{/^] *")
-                (insert "-"))
-               ((looking-back "[0-9.]+[eE]")
-                (insert "-"))
-               ((looking-back "^\\s-*")
-                (insert "-"))
-               (t
-                (electric-spacing-insert "-"))))
-        ;; exponent notation, e.g. 1e-10: don't space
-        ((looking-back "[0-9.]+[eE]")
-         (insert "-"))
-        ;; a = -9
-        ((and (looking-back
-               (concat electric-spacing-operators-regexp " *"))
-              (not (looking-back "- *")))
-          (electric-spacing-insert "-" 'before))
-        (t
-         (electric-spacing-insert "-"))))
-
-(defun electric-spacing-? ()
-  "See `electric-spacing-insert'."
-  (cond (c-buffer-is-cc-mode
-         (electric-spacing-insert "?"))
-        (t
-         (electric-spacing-insert "?" 'after))))
-
-(defun electric-spacing-! ()
-  "See `electric-spacing-insert'."
-  (cond (c-buffer-is-cc-mode
-         (electric-spacing-insert "!"))
-        (t
-         (electric-spacing-insert "!" 'after))))
-
-(defun electric-spacing-% ()
-  "See `electric-spacing-insert'."
-  (cond (c-buffer-is-cc-mode
-         ;; ,----[ cases ]
-         ;; | a % b;
-         ;; | printf("%d %d\n", a % b);
-         ;; `----
-         (if (and (looking-back "\".*")
-                  (not (looking-back "\",.*")))
-             (insert "%")
-           (electric-spacing-insert "%")))
-        ;; If this is a comment or string, we most likely
-        ;; want no spaces - probably string formatting
-        ((and (derived-mode-p 'python-mode)
-              (electric-spacing-document?))
-         (insert "%"))
-        (t
-         (electric-spacing-insert "%"))))
-
-(defun electric-spacing-~ ()
-  "See `electric-spacing-insert'."
-  ;; First class regex operator =~ langs
-  (cond ((derived-mode-p 'ruby-mode 'perl-mode 'cperl-mode)
-         (if (looking-back "= ")
-             (progn
-               (delete-char -2)
-               (insert "=~ "))
-           (insert "~")))
-        ((derived-mode-p 'ess-mode)
-         (cond ((looking-back "\\(<-\\|[=,]\\) *")
-                (electric-spacing-insert "~" 'before))
-               ((looking-back "( *")
-                (insert "~"))
-               ((looking-back "^\\s-*")
-                (insert "~"))
-               (t
-                (electric-spacing-insert "~"))))
-        (t
-         (insert "~"))))
-
-(defun electric-spacing-/ ()
-  "See `electric-spacing-insert'."
-  ;; *nix shebangs #!
-  (cond ((and (eq 1 (line-number-at-pos))
-              (save-excursion
-                (move-beginning-of-line nil)
-                (looking-at "#!")))
-         (insert "/"))
-        (t
-         (electric-spacing-insert "/"))))
-
-(defun electric-spacing-enclosing-paren ()
-  "Return the opening parenthesis of the enclosing parens, or nil
-   if not inside any parens."
-  (interactive)
-  (let ((ppss (syntax-ppss)))
-    (when (nth 1 ppss)
-      (char-after (nth 1 ppss)))))
-
-(defun electric-spacing-python-: ()
-  (if (and (not (in-string-p))
-           (eq (electric-spacing-enclosing-paren) ?\{))
-      (electric-spacing-insert ":" 'after)
-    (insert ":")))
 
 (provide 'electric-spacing)
 
