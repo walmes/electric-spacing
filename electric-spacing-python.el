@@ -59,7 +59,7 @@
   ;; | "string" * 10
   ;; | a**b
   ;; `----
-  (cond ((looking-back " \\* *" (line-beginning-position))
+  (cond ((electric-spacing-looking-back " \\* *")
          (delete-char -3)
          (insert "**"))
         (t
@@ -72,11 +72,11 @@
   ;; | 10e+5
   ;; | 10E+5
   ;; `----
-  (cond ((looking-back "[([{/^] *" (line-beginning-position))
+  (cond ((electric-spacing-looking-back "[([{/^] *")
          (insert "+"))
-        ((looking-back "[0-9.]+[eE] *" (line-beginning-position))
+        ((electric-spacing-looking-back "[0-9.]+[eE] *")
          (insert "+"))
-        ((looking-back "^\\s-*" (line-beginning-position))
+        ((electric-spacing-looking-back "^\\s-*")
          (insert "+"))
         (t
          (electric-spacing-insert "+"))))
@@ -88,10 +88,10 @@
   ;; | a = -9
   ;; | 1e-10
   ;; `----
-  (cond ((looking-back "[0-9.]+[eE]" (line-beginning-position))
+  (cond ((electric-spacing-looking-back "[0-9.]+[eE]")
          (insert "-"))
-        ((and (looking-back (concat (electric-spacing-operators-regexp) " *") (line-beginning-position))
-              (not (looking-back "- *" (line-beginning-position))))
+        ((and (electric-spacing-looking-back (concat (electric-spacing-operators-regexp) " *"))
+              (not (electric-spacing-looking-back "- *")))
          (electric-spacing-insert "-" 'before))
         (t
          (electric-spacing-insert "-"))))
@@ -128,7 +128,7 @@
   ;; | a % b
   ;; | "%0.2f" % 3.1415
   ;; `----
-  (if (looking-back "% *" (line-beginning-position))
+  (if (electric-spacing-looking-back "% *")
       (electric-spacing-insert "%" 'after)
     (electric-spacing-insert "%")))
 
@@ -146,10 +146,10 @@
               (electric-spacing-document?))
          (electric-spacing-insert "." 'after)
          (insert " "))
-        ((or (looking-back "[0-9([.] *" (line-beginning-position))
-             (looking-back "[A-Za-z]" (line-beginning-position)))
+        ((or (electric-spacing-looking-back "[0-9([.] *")
+             (electric-spacing-looking-back "[A-Za-z]"))
          (insert "."))
-        ((looking-back "[,*+=-] *" (line-beginning-position))
+        ((electric-spacing-looking-back "[,*+=-] *")
          (electric-spacing-insert "." 'before))
         (t
          (insert "."))))

@@ -46,9 +46,16 @@ LANG is `r' or `python'."
   `(ert-deftest ,name ()
      ,doc
      ,@(when (eq lang 'r) '((skip-unless (featurep 'ess-r-mode))))
-     (dolist (case ',cases)
-       (should (equal (list (car case) (es-test-result ',lang (car case)))
-                      case)))))
+     ;; Collect every mismatch as (KEYS :got GOT :want EXPECTED), so a
+     ;; failure reports all the broken cases at once.
+     (should
+      (equal nil
+             (delq nil
+                   (mapcar (lambda (case)
+                             (let ((got (es-test-result ',lang (car case))))
+                               (unless (equal got (cadr case))
+                                 (list (car case) :got got :want (cadr case)))))
+                           ',cases))))))
 
 ;;----------------------------------------------------------------------
 ;; R.
@@ -103,6 +110,26 @@ LANG is `r' or `python'."
   ("a%<>%b"     "a %<>% b")
   ("a%$%b"      "a %$% b")
   ("a%notin%b"  "a %notin% b"))
+
+(es-deftest es-r-percent-special r
+  "%op% names with special characters and what follows them."
+  ("a%||%b"     "a %||% b")
+  ("a%T>%b"     "a %T>% b")
+  ("a%+%b"      "a %+% b")
+  ("a%<-%b"     "a %<-% b")
+  ("x%in%-1"    "x %in% -1")
+  ("x%in%!y"    "x %in% !y")
+  ("sprintf(\"%d\",a%%2)" "sprintf(\"%d\", a %% 2)"))
+
+(es-deftest es-r-keywords r
+  "Space between control-flow keywords and parentheses."
+  ("if(x)"         "if (x)")
+  ("for(i in x)"   "for (i in x)")
+  ("while(TRUE)"   "while (TRUE)")
+  ("y=if(a)b"      "y = if (a)b")
+  ("iff(x)"        "iff(x)")
+  ("is.if(x)"      "is.if(x)")
+  ("if(!x){y}"     "if (!x) {y}"))
 
 (es-deftest es-r-shortcuts r
   "Shortcuts typed as a doubled operator."

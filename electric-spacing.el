@@ -172,6 +172,12 @@ Meant for `post-self-insert-hook'."
   (or (not electric-spacing-docs)
       (not (electric-spacing-document?))))
 
+(defun electric-spacing-looking-back (regexp)
+  "Return non-nil if the text before point on this line matches REGEXP.
+Like `looking-back', but never looks past the start of the line, so
+it stays fast in large buffers."
+  (looking-back regexp (line-beginning-position)))
+
 (defun electric-spacing-operators-regexp ()
   "Return a regexp matching any character that has a rule."
   (regexp-opt (mapcar (lambda (rule) (char-to-string (car rule)))
