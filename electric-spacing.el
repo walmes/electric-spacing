@@ -86,6 +86,15 @@ is.  When nil, the rules run everywhere."
   :type 'boolean
   :group 'electric-spacing)
 
+(defcustom electric-spacing-absorb-space t
+  "If non-nil, ignore a space typed right after a spaced operator.
+Typing `a = b' by hand then gives `a = b' instead of `a =  b'.  Only
+the first space typed immediately after the operator is ignored, so
+more spaces can still be added on purpose, e.g. to align code.  The
+same applies after the `, ' inserted by ESS's `ess-smart-comma'."
+  :type 'boolean
+  :group 'electric-spacing)
+
 (defcustom electric-spacing-double-space-docs t
   "Enable double spacing of . in document lines - e,g, type '.' => get '.  '."
   :type 'boolean
@@ -155,9 +164,26 @@ and `+=' becomes ` += '.  The rules depend on the major mode; see
 CHAR is the character whose rule ran.  Reset to nil when any other
 character is self-inserted.  See `electric-spacing-just-inserted-p'.")
 
+(defun electric-spacing--redundant-space-p ()
+  "Return non-nil if the space just typed doubles an inserted one.
+That is, the previous command inserted an operator followed by a
+space (by a rule of this mode, or by `ess-smart-comma') and point has
+not moved since.  See `electric-spacing-absorb-space'."
+  (and electric-spacing-absorb-space
+       (eq last-command-event ?\s)
+       (eq (char-before) ?\s)
+       (eq (char-before (1- (point))) ?\s)
+       (or (and electric-spacing--last-rule
+                (eq (cdr electric-spacing--last-rule) (1- (point)))
+                (eq last-command this-command))
+           (and (eq last-command 'ess-smart-comma)
+                (eq (char-before (- (point) 2)) ?,)))))
+
 (defun electric-spacing-post-self-insert-function ()
   "Apply the rule of the character just typed, if there is one.
 Meant for `post-self-insert-hook'."
+  (when (electric-spacing--redundant-space-p)
+    (delete-char -1))
   (let ((rule (and (electric-spacing-should-run?)
                    (cdr (assq last-command-event electric-spacing-rules)))))
     (if (not rule)

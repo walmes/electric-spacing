@@ -146,6 +146,17 @@ LANG is `r' or `python'."
   ("x->y"            "x -> y")
   ("x->>y"           "x ->> y"))
 
+(es-deftest es-r-typed-spaces r
+  "Spaces typed by hand around operators are not doubled."
+  ("a = b"          "a = b")
+  ("x <- 5"         "x <- 5")
+  ("a + b * c"      "a + b * c")
+  ("a %in% b"       "a %in% b")
+  ("f(a, b)"        "f(a, b)")
+  ("x =   1"        "x =   1")
+  ;; The native pipe as inserted by a keyboard macro " |>".
+  ("x |>f()"        "x |> f()"))
+
 (es-deftest es-r-shortcuts r
   "Shortcuts typed as a doubled operator."
   ("a**b"       "a %*% b")
