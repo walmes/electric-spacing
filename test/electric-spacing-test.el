@@ -230,6 +230,40 @@ LANG is `r' or `python'."
   ("x[1:2]"         "x[1:2]")
   ("pd.read_csv()"  "pd.read_csv()"))
 
+(es-deftest es-python-fixes python
+  "Python cases fixed in version 6."
+  ("a!=b"            "a != b")
+  ("f(*args,**kw)"   "f(*args, **kw)")
+  ("def f(a,*,b):"   "def f(a, *, b):")
+  ("[*a,*b]"         "[*a, *b]")
+  ("a*b"             "a * b")
+  ("a/b"             "a / b")
+  ("a//b"            "a // b")
+  ("a//=2"           "a //= 2")
+  ("def f(a,/):"     "def f(a, /):")
+  ("lambda x:x+1"    "lambda x: x + 1")
+  ("{'a':1}"         "{'a': 1}")
+  ("{'a':-1}"        "{'a': -1}")
+  ("x[1:-1]"         "x[1:-1]")
+  ("if x:"           "if x:")
+  ("(n:=10)"         "(n := 10)")
+  ("f(-1)"           "f(-1)")
+  ("x[-1]"           "x[-1]")
+  ("(1,-2)"          "(1, -2)")
+  ("return -1"       "return -1")
+  ("a=-1"            "a = -1")
+  ("a-b"             "a - b")
+  ("1e-5"            "1e-5")
+  ("def f()->int:"   "def f() -> int:"))
+
+(ert-deftest es-python-ts-mode ()
+  "Modes derived from `python-base-mode' get the Python rules."
+  (skip-unless (fboundp 'python-base-mode))
+  (with-temp-buffer
+    (delay-mode-hooks (python-base-mode))
+    (electric-spacing-mode 1)
+    (should (eq electric-spacing-rules electric-spacing-python-rules))))
+
 (provide 'electric-spacing-test)
 
 ;;; electric-spacing-test.el ends here

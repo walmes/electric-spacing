@@ -36,18 +36,27 @@
 (require 'electric-spacing)
 
 (defvar electric-spacing-python-rules
-  '((?= . electric-spacing-self-insert-command)
+  '((?= . electric-spacing-python-=)
     (?| . electric-spacing-self-insert-command)
     (?& . electric-spacing-self-insert-command)
+    (?! . electric-spacing-python-!)
     (?+ . electric-spacing-python-+)
     (?- . electric-spacing-python--)
     (?* . electric-spacing-python-*)
+    (?/ . electric-spacing-python-/)
     (?< . electric-spacing-python-<)
     (?> . electric-spacing-python->)
     (?% . electric-spacing-python-%)
     (?. . electric-spacing-python-.)
-    (?, . electric-spacing-python-\,))
+    (?, . electric-spacing-python-\,)
+    (?: . electric-spacing-python-:))
   "Electric spacing rules for Python.  See `electric-spacing-rules'.")
+
+(defconst electric-spacing-python--unpacking-regexp
+  "\\(?:^\\|[([{,]\\)\\s-*"
+  "Regexp matching the text before a `*', `**' or `/' that is not an
+operator: the start of the line, an opening bracket or a comma, as in
+`f(*args, **kw)', `def f(a, *, b)' or `def f(a, /)'.")
 
 ;;----------------------------------------------------------------------
 ;; Arithmetic operators.
@@ -58,12 +67,30 @@
   ;; | a * b
   ;; | "string" * 10
   ;; | a**b
+  ;; | f(*args, **kwargs)
+  ;; | def f(a, *, b)
+  ;; | [*a, *b]
   ;; `----
-  (cond ((electric-spacing-looking-back " \\* *")
-         (delete-char -3)
-         (insert "**"))
+  (cond ((electric-spacing-looking-back
+          (concat electric-spacing-python--unpacking-regexp "\\*?"))
+         (insert "*"))
+        ((electric-spacing-replace-back "\\s-*\\* *" "**" 'middle))
         (t
          (electric-spacing-insert "*"))))
+
+(defun electric-spacing-python-/ ()
+  "Insert `/' in Python code."
+  ;; ,----[ cases ]
+  ;; | a / b
+  ;; | a // b
+  ;; | a //= b
+  ;; | def f(a, /)
+  ;; `----
+  (cond ((electric-spacing-looking-back electric-spacing-python--unpacking-regexp)
+         (insert "/"))
+        ((electric-spacing-replace-back "\\s-*/ *" "//"))
+        (t
+         (electric-spacing-insert "/"))))
 
 (defun electric-spacing-python-+ ()
   "Insert `+' in Python code."
@@ -86,12 +113,22 @@
   ;; ,----[ cases ]
   ;; | a - b
   ;; | a = -9
+  ;; | f(-1), x[-1], x[1:-1], {'a': -1}
+  ;; | (1, -2)
+  ;; | return -1
   ;; | 1e-10
   ;; `----
   (cond ((electric-spacing-looking-back "[0-9.]+[eE]")
          (insert "-"))
-        ((and (electric-spacing-looking-back (concat (electric-spacing-operators-regexp) " *"))
-              (not (electric-spacing-looking-back "- *")))
+        ;; Unary minus right after a bracket or a colon: no space.
+        ((electric-spacing-looking-back "\\(?:^\\|[([{:]\\)\\s-*")
+         (insert "-"))
+        ;; Unary minus after an operator, a comma or a keyword.
+        ((electric-spacing-looking-back
+          (concat "\\(?:[-=<>!*+/%&|^~,]\\|\\_<"
+                  (regexp-opt '("return" "and" "or" "not" "in" "is" "if"
+                                "elif" "else" "lambda" "yield" "assert"))
+                  "\\_>\\)\\s-*"))
          (electric-spacing-insert "-" 'before))
         (t
          (electric-spacing-insert "-"))))
@@ -104,10 +141,14 @@
   ;; ,----[ cases ]
   ;; | 5 > 7
   ;; | 5 >= 7
+  ;; | def f() -> int:
   ;; `----
-  (if (looking-at " *=")
-      (electric-spacing-insert ">" 'before)
-    (electric-spacing-insert ">")))
+  (cond ((looking-at " *=")
+         (electric-spacing-insert ">" 'before))
+        ((and (electric-spacing-just-inserted-p ?-)
+              (electric-spacing-replace-back "\\s-*- *" "->")))
+        (t
+         (electric-spacing-insert ">"))))
 
 (defun electric-spacing-python-< ()
   "Insert `<' in Python code."
@@ -120,7 +161,45 @@
     (electric-spacing-insert "<")))
 
 ;;----------------------------------------------------------------------
+;; Assignment and comparison.
+
+(defun electric-spacing-python-= ()
+  "Insert `=' in Python code."
+  ;; ,----[ cases ]
+  ;; | a = b
+  ;; | a == b, a != b, a <= b
+  ;; | a += 1, a //= 2
+  ;; | (n := 10)          <- walrus, typed as `n:='
+  ;; `----
+  (unless (and (electric-spacing-looking-back "[^: ]:")
+               (electric-spacing-replace-back "\\s-*:" ":="))
+    (electric-spacing-insert "=")))
+
+(defun electric-spacing-python-! ()
+  "Insert `!' in Python code, which only occurs in `!='."
+  (electric-spacing-insert "!" 'before))
+
+;;----------------------------------------------------------------------
 ;; Other operators.
+
+(defun electric-spacing-python--enclosing-paren ()
+  "Return the innermost opening bracket around point, or nil."
+  (let ((pos (nth 1 (syntax-ppss))))
+    (and pos (char-after pos))))
+
+(defun electric-spacing-python-: ()
+  "Insert `:' in Python code."
+  ;; ,----[ cases ]
+  ;; | {'a': 1}
+  ;; | lambda x: x + 1
+  ;; | x[1:2]             <- slices: no space
+  ;; | if x:              <- end of a statement: no space
+  ;; `----
+  (if (or (eq (electric-spacing-python--enclosing-paren) ?{)
+          (and (electric-spacing-looking-back "\\_<lambda\\_>[^:]*")
+               (not (eq (electric-spacing-python--enclosing-paren) ?\[))))
+      (electric-spacing-insert ":" 'after)
+    (insert ":")))
 
 (defun electric-spacing-python-% ()
   "Insert `%' in Python code."
