@@ -331,11 +331,7 @@ With a shortcut off, the doubled operator is inserted as typed."
   ;; | .Machine$double.xmin
   ;; | fun <- .Call(...)
   ;; `----
-  (cond ((and electric-spacing-double-space-docs
-              (electric-spacing-document?))
-         (electric-spacing-insert "." 'after)
-         (insert " "))
-        ((or (electric-spacing-looking-back "[0-9({[.] *")
+  (cond ((or (electric-spacing-looking-back "[0-9({[.] *")
              (electric-spacing-looking-back "[A-Za-z]"))
          (insert "."))
         ((electric-spacing-looking-back "[,*+=~-] *")

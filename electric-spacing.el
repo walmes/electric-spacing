@@ -95,11 +95,6 @@ same applies after the `, ' inserted by ESS's `ess-smart-comma'."
   :type 'boolean
   :group 'electric-spacing)
 
-(defcustom electric-spacing-double-space-docs t
-  "Enable double spacing of . in document lines - e,g, type '.' => get '.  '."
-  :type 'boolean
-  :group 'electric-spacing)
-
 (defcustom electric-spacing-languages
   '((ess-mode         electric-spacing-r      electric-spacing-r-rules)
     (python-base-mode electric-spacing-python electric-spacing-python-rules)

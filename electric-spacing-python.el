@@ -221,11 +221,7 @@ operator: the start of the line, an opening bracket or a comma, as in
   ;; | (.9, .5)
   ;; | [.9, .5]
   ;; `----
-  (cond ((and electric-spacing-double-space-docs
-              (electric-spacing-document?))
-         (electric-spacing-insert "." 'after)
-         (insert " "))
-        ((or (electric-spacing-looking-back "[0-9([.] *")
+  (cond ((or (electric-spacing-looking-back "[0-9([.] *")
              (electric-spacing-looking-back "[A-Za-z]"))
          (insert "."))
         ((electric-spacing-looking-back "[,*+=-] *")
