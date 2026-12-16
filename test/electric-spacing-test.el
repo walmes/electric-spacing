@@ -131,6 +131,21 @@ LANG is `r' or `python'."
   ("is.if(x)"      "is.if(x)")
   ("if(!x){y}"     "if (!x) {y}"))
 
+(es-deftest es-r-assignment r
+  "Assignment operators typed literally."
+  ("x<-5"            "x <- 5")
+  ("x<-c(1,2)"       "x <- c(1, 2)")
+  ("f<-function(x)x" "f <- function(x)x")
+  ("x<-.5"           "x <- .5")
+  ("x<--1"           "x <- -1")
+  ("x<-'a-b'"        "x <- 'a-b'")
+  ("x<<-1"           "x <<- 1")
+  ("x< -1"           "x < -1")
+  ("x<=1"            "x <= 1")
+  ("y=if(a)b"        "y = if (a)b")
+  ("x->y"            "x -> y")
+  ("x->>y"           "x ->> y"))
+
 (es-deftest es-r-shortcuts r
   "Shortcuts typed as a doubled operator."
   ("a**b"       "a %*% b")

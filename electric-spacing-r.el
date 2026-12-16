@@ -127,8 +127,20 @@
   ;; | 10/-5
   ;; |    -5
   ;; |    -.5
+  ;; | x <- 5       <- typed as `x<-5'
+  ;; | x <<- 5      <- typed as `x<<-5'
+  ;; | x < -5       <- typed as `x< -5' (comparison)
   ;; `----
-  (cond ((or (electric-spacing-looking-back "[=~,*+<>&|.%] *")
+  (cond ((and (electric-spacing-just-inserted-p ?<)
+              (electric-spacing-looking-back "<<- *"))
+         ;; The `<<' shortcut already gave `<<-': drop this `-'.
+         nil)
+        ((electric-spacing-just-inserted-p ?<)
+         ;; `<' immediately followed by `-' is an assignment.
+         (if (electric-spacing-looking-back "<< *")
+             (electric-spacing-replace-back "\\s-*<< *" "<<-")
+           (electric-spacing-replace-back "\\s-*< *" "<-")))
+        ((or (electric-spacing-looking-back "[=~,*+<>&|.%] *")
              (electric-spacing-looking-back "<- *"))
          (electric-spacing-insert "-" 'before))
         ((electric-spacing-looking-back "[([{/^] *")
@@ -148,11 +160,19 @@
   ;; ,----[ cases ]
   ;; | 5 > 7
   ;; | 5 >= 7
+  ;; | 5 -> x
+  ;; | 5 ->> x
   ;; | iris >> = iris %>%
   ;; |     filter(...)
   ;; `----
   (cond ((looking-at " *=")
          (electric-spacing-insert ">" 'before))
+        ((and (electric-spacing-just-inserted-p ?>)
+              (electric-spacing-looking-back "-> *"))
+         (electric-spacing-replace-back "\\s-*-> *" "->>"))
+        ((electric-spacing-just-inserted-p ?-)
+         ;; `-' immediately followed by `>' is a right assignment.
+         (electric-spacing-replace-back "\\s-*- *" "->"))
         ((electric-spacing-looking-back " > *")
          (fixup-whitespace)
          (delete-char -1)

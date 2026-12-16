@@ -150,15 +150,23 @@ and `+=' becomes ` += '.  The rules depend on the major mode; see
       (electric--after-char-pos)
     (point)))
 
+(defvar-local electric-spacing--last-rule nil
+  "Where the last rule left point, as (CHAR . POSITION), or nil.
+CHAR is the character whose rule ran.  Reset to nil when any other
+character is self-inserted.  See `electric-spacing-just-inserted-p'.")
+
 (defun electric-spacing-post-self-insert-function ()
   "Apply the rule of the character just typed, if there is one.
 Meant for `post-self-insert-hook'."
-  (when (electric-spacing-should-run?)
-    (let ((rule (cdr (assq last-command-event electric-spacing-rules))))
-      (when rule
-        (goto-char (electric-spacing--after-char-pos))
-        (delete-char -1)
-        (funcall rule)))))
+  (let ((rule (and (electric-spacing-should-run?)
+                   (cdr (assq last-command-event electric-spacing-rules)))))
+    (if (not rule)
+        (setq electric-spacing--last-rule nil)
+      (goto-char (electric-spacing--after-char-pos))
+      (delete-char -1)
+      (funcall rule)
+      (setq electric-spacing--last-rule
+            (cons last-command-event (point))))))
 
 ;;----------------------------------------------------------------------
 ;; Helpers for the rule functions.
@@ -177,6 +185,27 @@ Meant for `post-self-insert-hook'."
 Like `looking-back', but never looks past the start of the line, so
 it stays fast in large buffers."
   (looking-back regexp (line-beginning-position)))
+
+(defun electric-spacing-just-inserted-p (char)
+  "Return non-nil if CHAR was the key typed just before this one.
+True when the previous command was also a self-insertion, it ran the
+rule of CHAR, and point is still where that rule left it.  Rules use
+this to join two keys into one operator, e.g. `<' then `-' into `<-',
+without confusing it with `< -' typed with a space in between."
+  (and electric-spacing--last-rule
+       (eq (car electric-spacing--last-rule) char)
+       (eq (cdr electric-spacing--last-rule) (point))
+       (eq last-command this-command)))
+
+(defun electric-spacing-replace-back (regexp op &optional only-where)
+  "Replace the text before point matching REGEXP with operator OP.
+The match is searched on the current line only and must end at
+point.  OP is inserted by `electric-spacing-insert' with ONLY-WHERE.
+Return non-nil if there was a match."
+  (when (looking-back regexp (line-beginning-position) t)
+    (delete-region (match-beginning 0) (point))
+    (electric-spacing-insert op only-where)
+    t))
 
 (defun electric-spacing-operators-regexp ()
   "Return a regexp matching any character that has a rule."
