@@ -1,0 +1,153 @@
+;;; electric-spacing-test.el --- Tests for electric-spacing  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; Each test types a sequence of keys into a fresh buffer, the way the
+;; command loop would (key lookup, `this-command', `last-command'), and
+;; compares the resulting buffer text with the expected one.
+;;
+;; Run with `make test'.  The R tests need ESS in the `load-path' (see
+;; the Makefile); without it they are skipped.
+
+;;; Code:
+
+(require 'ert)
+(require 'electric-spacing-r)
+(require 'ess-r-mode nil t)
+(require 'python)
+
+(defun es-test-type (keys)
+  "Type the string KEYS in the current buffer, one key at a time."
+  (let ((last-command nil))
+    (dolist (c (string-to-list keys))
+      (let* ((last-command-event c)
+             (cmd (key-binding (vector c)))
+             (this-command cmd))
+        (command-execute cmd)
+        (setq last-command this-command)))))
+
+(defun es-test-result (lang keys)
+  "Return the text obtained by typing KEYS in a LANG buffer.
+LANG is `r' or `python'."
+  (with-temp-buffer
+    (pcase lang
+      ('r (ess-r-mode)
+          ;; ESS's own smart comma, as used together with this package.
+          (setq-local ess-smart-operators t))
+      ('python (let ((python-indent-guess-indent-offset nil))
+                 (python-mode))))
+    (electric-spacing-mode 1)
+    (es-test-type keys)
+    (buffer-substring-no-properties (point-min) (point-max))))
+
+(defmacro es-deftest (name lang doc &rest cases)
+  "Define test NAME typing each (KEYS EXPECTED) of CASES in LANG."
+  (declare (indent 2) (doc-string 3))
+  `(ert-deftest ,name ()
+     ,doc
+     ,@(when (eq lang 'r) '((skip-unless (featurep 'ess-r-mode))))
+     (dolist (case ',cases)
+       (should (equal (list (car case) (es-test-result ',lang (car case)))
+                      case)))))
+
+;;----------------------------------------------------------------------
+;; R.
+
+(es-deftest es-r-arithmetic r
+  "Arithmetic operators."
+  ("a=10*5+2"   "a = 10 * 5 + 2")
+  ("2*pi"       "2 * pi")
+  ("a*(b+c)"    "a * (b + c)")
+  ("a^b"        "a^b")
+  ("x*-1"       "x * -1")
+  ("a=-1"       "a = -1")
+  ("x[-1]"      "x[-1]")
+  ("1e-5"       "1e-5")
+  ("1E+5"       "1E+5")
+  ("10^-5"      "10^-5"))
+
+(es-deftest es-r-relational r
+  "Relational and logical operators."
+  ("a==b"       "a == b")
+  ("a!=b"       "a != b")
+  ("a<=b"       "a <= b")
+  ("a>=b"       "a >= b")
+  ("a<b"        "a < b")
+  ("a>b"        "a > b")
+  ("a&&b"       "a && b")
+  ("a||b"       "a || b")
+  ("a&b"        "a & b")
+  ("a|b"        "a | b")
+  ("!x"         "!x")
+  ("x=!y"       "x = !y")
+  ("x[x>0&!is.na(x)]" "x[x > 0 & !is.na(x)]"))
+
+(es-deftest es-r-formula r
+  "Formulas."
+  ("y~x+z"      "y ~ x + z")
+  ("y~."        "y ~ .")
+  ("y~x|g"      "y ~ x | g")
+  ("y~x*z"      "y ~ x * z")
+  ("y~x:z"      "y ~ x:z")
+  ("y~-1+x"     "y ~ -1 + x")
+  ("y~(x+z)^2"  "y ~ (x + z)^2")
+  ("y~x-1"      "y ~ x - 1"))
+
+(es-deftest es-r-percent r
+  "%op% operators."
+  ("a%in%b"     "a %in% b")
+  ("a%%b"       "a %% b")
+  ("a%*%b"      "a %*% b")
+  ("a%/%b"      "a %/% b")
+  ("a%>%b"      "a %>% b")
+  ("a%<>%b"     "a %<>% b")
+  ("a%$%b"      "a %$% b")
+  ("a%notin%b"  "a %notin% b"))
+
+(es-deftest es-r-shortcuts r
+  "Shortcuts typed as a doubled operator."
+  ("a**b"       "a %*% b")
+  ("a//b"       "a %/% b")
+  ("x<<1"       "x <<- 1"))
+
+(es-deftest es-r-untouched r
+  "Things that must be left alone."
+  ("1:10"       "1:10")
+  ("pkg::fun"   "pkg::fun")
+  ("pkg:::fun"  "pkg:::fun")
+  ("x$a"        "x$a")
+  ("x@a"        "x@a")
+  ("x[[1]]"     "x[[1]]")
+  ("?mean"      "?mean")
+  ("\"a+b\""    "\"a+b\"")
+  ("# a+b"      "# a+b")
+  ("x|>f()"     "x |> f()"))
+
+(es-deftest es-r-misc r
+  "Commas (from ESS), dots and blocks."
+  ("c(a=1,b=-2)"  "c(a = 1, b = -2)")
+  ("f(x,...)"     "f(x, ...)")
+  ("c(.9,.5)"     "c(.9, .5)")
+  ("read.table()" "read.table()")
+  ("for (i in 1:10){x}" "for (i in 1:10) {x}")
+  ("function(x){x}" "function(x) {x}"))
+
+;;----------------------------------------------------------------------
+;; Python.
+
+(es-deftest es-python-basic python
+  "Python operators."
+  ("a=1+2"          "a = 1 + 2")
+  ("def f(a,b=1):"  "def f(a, b = 1):")
+  ("a+=1"           "a += 1")
+  ("a-=1"           "a -= 1")
+  ("a*=2"           "a *= 2")
+  ("a%b"            "a % b")
+  ("\"%d\"%3"       "\"%d\" % 3")
+  ("a**b"           "a**b")
+  ("x[1:2]"         "x[1:2]")
+  ("pd.read_csv()"  "pd.read_csv()"))
+
+(provide 'electric-spacing-test)
+
+;;; electric-spacing-test.el ends here
