@@ -71,14 +71,14 @@
   ;; | a**b = a %*% b
   ;; | y ~ a + . * b
   ;; `----
-  (cond ((looking-back "% *" 1)
+  (cond ((looking-back "% *" (line-beginning-position))
          (electric-spacing-insert "*" 'middle))
-        ((looking-back " \\* *" 1)
+        ((looking-back " \\* *" (line-beginning-position))
          (fixup-whitespace)
          (delete-char -1)
          (fixup-whitespace)
          (insert " %*% "))
-        ((looking-back "[~.] *" 1)
+        ((looking-back "[~.] *" (line-beginning-position))
          (electric-spacing-insert "*" 'both))
         (t
          (electric-spacing-insert "*"))))
@@ -92,13 +92,13 @@
   ;; | 10e+5
   ;; | 10E+5
   ;; `----
-  (cond ((looking-back "[~.] *" 1)
+  (cond ((looking-back "[~.] *" (line-beginning-position))
          (electric-spacing-insert "+" 'both))
-        ((looking-back "[([{/^] *" 1)
+        ((looking-back "[([{/^] *" (line-beginning-position))
          (insert "+"))
-        ((looking-back "[0-9.]+[eE] *" 1)
+        ((looking-back "[0-9.]+[eE] *" (line-beginning-position))
          (insert "+"))
-        ((looking-back "^\\s-*" 1)
+        ((looking-back "^\\s-*" (line-beginning-position))
          (insert "+"))
         (t
          (electric-spacing-insert "+"))))
@@ -127,14 +127,14 @@
   ;; |    -5
   ;; |    -.5
   ;; `----
-  (cond ((or (looking-back "[=~,*+<>&|.] *" 1)
-             (looking-back "<- *" 1))
+  (cond ((or (looking-back "[=~,*+<>&|.] *" (line-beginning-position))
+             (looking-back "<- *" (line-beginning-position)))
          (electric-spacing-insert "-" 'before))
-        ((looking-back "[([{/^] *" 1)
+        ((looking-back "[([{/^] *" (line-beginning-position))
          (insert "-"))
-        ((looking-back "[0-9.]+[eE]" 1)
+        ((looking-back "[0-9.]+[eE]" (line-beginning-position))
          (insert "-"))
-        ((looking-back "^\\s-*" 1)
+        ((looking-back "^\\s-*" (line-beginning-position))
          (insert "-"))
         (t
          (electric-spacing-insert "-"))))
@@ -152,7 +152,7 @@
   ;; `----
   (cond ((looking-at " *=")
          (electric-spacing-insert ">" 'before))
-        ((looking-back " > *" 1)
+        ((looking-back " > *" (line-beginning-position))
          (fixup-whitespace)
          (delete-char -1)
          (fixup-whitespace)
@@ -170,7 +170,7 @@
   ;; `----
   (cond ((looking-at " *=")
          (electric-spacing-insert "<" 'before))
-        ((looking-back " < *" 1)
+        ((looking-back " < *" (line-beginning-position))
          (fixup-whitespace)
          (delete-char -1)
          (fixup-whitespace)
@@ -193,9 +193,9 @@
   ;; | x + !y
   ;; | x * !y
   ;; `----
-  (cond ((looking-back "[{([] *" 1)
+  (cond ((looking-back "[{([] *" (line-beginning-position))
          (insert "!"))
-        ((looking-back "[[:alnum:],=|&*+-] *" 1)
+        ((looking-back "[[:alnum:],=|&*+-] *" (line-beginning-position))
          (electric-spacing-insert "!" 'before))
         (t
          (insert "!"))))
@@ -214,12 +214,12 @@
   ;; | a %in% b
   ;; | sprintf("%d %d\n", a, b)
   ;; `----
-  (cond ((looking-back "[%][[:alnum:]$!?<>=_*+/.-]+ *" 1)
+  (cond ((looking-back "[%][[:alnum:]$!?<>=_*+/.-]+ *" (line-beginning-position))
          (save-excursion
            (search-backward "%")
            (fixup-whitespace))
          (electric-spacing-insert "%" 'after))
-        ((looking-back "% *" 1)
+        ((looking-back "% *" (line-beginning-position))
          (fixup-whitespace)
          (delete-char -1)
          (electric-spacing-insert "%%" 'both))
@@ -236,11 +236,11 @@
   ;; | c(~a + b, ~x + y)
   ;; | update(model, . ~ .)
   ;; `----
-  (cond ((looking-back "\\(<-\\|[=,.]\\) *" 1)
+  (cond ((looking-back "\\(<-\\|[=,.]\\) *" (line-beginning-position))
          (electric-spacing-insert "~" 'before))
-        ((looking-back "( *" 1)
+        ((looking-back "( *" (line-beginning-position))
          (insert "~"))
-        ((looking-back "^\\s-*" 1)
+        ((looking-back "^\\s-*" (line-beginning-position))
          (insert "~"))
         (t
          (electric-spacing-insert "~"))))
@@ -267,10 +267,10 @@
               (electric-spacing-document?))
          (electric-spacing-insert "." 'after)
          (insert " "))
-        ((or (looking-back "[0-9({[.] *" 1)
-             (looking-back "[A-Za-z]" 1))
+        ((or (looking-back "[0-9({[.] *" (line-beginning-position))
+             (looking-back "[A-Za-z]" (line-beginning-position)))
          (insert "."))
-        ((looking-back "[,*+=~-] *" 1)
+        ((looking-back "[,*+=~-] *" (line-beginning-position))
          (electric-spacing-insert "." 'before))
         (t
          (insert "."))))
@@ -281,7 +281,7 @@
   ;; | 5/3
   ;; | 5 // 3 = 5 %/% 3
   ;; `----
-  (cond ((looking-back "/ *" 1)
+  (cond ((looking-back "/ *" (line-beginning-position))
          (fixup-whitespace)
          (delete-char -1)
          (electric-spacing-insert "%/%" 'both))
@@ -296,8 +296,8 @@
   ;; | repeat { ...
   ;; | else { ...
   ;; `----
-  (if (or (looking-back "[^[:alnum:]_.]\\(repeat\\|else\\) *" 1)
-          (looking-back ") *" 1))
+  (if (or (looking-back "[^[:alnum:]_.]\\(repeat\\|else\\) *" (line-beginning-position))
+          (looking-back ") *" (line-beginning-position)))
       (electric-spacing-insert "{" 'before)
     (insert "{")))
 
@@ -308,7 +308,7 @@
   ;; | if (x == 2) { ...
   ;; | while (x < 10) { ...
   ;; `----
-  (if (looking-back "[^[:alnum:]_.]\\(for\\|if\\|while\\) *" 1)
+  (if (looking-back "[^[:alnum:]_.]\\(for\\|if\\|while\\) *" (line-beginning-position))
       (electric-spacing-insert "(" 'before)
     (insert "(")))
 
