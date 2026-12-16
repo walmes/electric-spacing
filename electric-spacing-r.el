@@ -302,15 +302,12 @@
 (defun electric-spacing-r-/ ()
   "Insert `/' in R code."
   ;; ,----[ cases ]
-  ;; | 5/3
+  ;; | 5 / 3
+  ;; | 10 / -5
   ;; | 5 // 3 = 5 %/% 3
   ;; `----
-  (cond ((electric-spacing-looking-back "/ *")
-         (fixup-whitespace)
-         (delete-char -1)
-         (electric-spacing-insert "%/%" 'both))
-        (t
-         (electric-spacing-insert "/" 'middle))))
+  (unless (electric-spacing-replace-back "\\s-*/ *" "%/%" 'both)
+    (electric-spacing-insert "/")))
 
 (defun electric-spacing-r-{ ()
   "Insert `{' in R code."

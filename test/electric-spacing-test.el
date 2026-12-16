@@ -71,7 +71,11 @@ LANG is `r' or `python'."
   ("x[-1]"      "x[-1]")
   ("1e-5"       "1e-5")
   ("1E+5"       "1E+5")
-  ("10^-5"      "10^-5"))
+  ("10^-5"      "10^-5")
+  ("a/b"        "a / b")
+  ("(a+b)/2"    "(a + b) / 2")
+  ("10/-5"      "10 / -5")
+  ("1/.5"       "1 / .5"))
 
 (es-deftest es-r-relational r
   "Relational and logical operators."
