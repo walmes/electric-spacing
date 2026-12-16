@@ -35,6 +35,28 @@
 ;;     (add-hook 'ess-mode-hook #'electric-spacing-mode)
 ;;
 ;; keeps working.
+;;
+;; The style follows the tidyverse guide: spaces around assignments,
+;; comparisons, arithmetic (but not `^'), formulas and %op% operators;
+;; no spaces around `:', `::', `$', `@' and `^'.
+;;
+;; Notes on how the rules work:
+;;
+;; - ESS gives `%' the syntax of a string delimiter, so between the
+;;   opening and the closing `%' of an %op% the buffer is "inside a
+;;   string" and no rule runs.  That is why `%in%', `%>%' or `%T>%'
+;;   are typed without interference; the rule of the closing `%' then
+;;   joins the name and adds the spaces.
+;;
+;; - The comma is not handled here: ESS's `ess-smart-comma' (with
+;;   `ess-smart-operators' non-nil) already inserts `, '.
+;;
+;; - Some doubled operators are shortcuts, e.g. `**' gives `%*%'.  See
+;;   `electric-spacing-r-shortcuts'.
+;;
+;; - Two-key operators (`<-', `->', `|>', `:=') are joined only when the
+;;   second key is typed right after the first one; see
+;;   `electric-spacing-just-inserted-p'.
 
 ;;; Code:
 
@@ -95,7 +117,7 @@ With a shortcut off, the doubled operator is inserted as typed."
   "Electric spacing rules for R.  See `electric-spacing-rules'.")
 
 ;;----------------------------------------------------------------------
-;; Arithmetic operators.
+;; Assignment and arithmetic operators.
 
 (defun electric-spacing-r-= ()
   "Insert `=' in R code."
@@ -113,13 +135,10 @@ With a shortcut off, the doubled operator is inserted as typed."
   "Insert `*' in R code."
   ;; ,----[ cases ]
   ;; | a * b
-  ;; | a %*% b
-  ;; | a**b = a %*% b
+  ;; | a ** b = a %*% b    <- see `electric-spacing-r-shortcuts'
   ;; | y ~ a + . * b
   ;; `----
-  (cond ((electric-spacing-looking-back "% *")
-         (electric-spacing-insert "*" 'middle))
-        ((and (electric-spacing-r--shortcut-p 'matrix-product)
+  (cond ((and (electric-spacing-r--shortcut-p 'matrix-product)
               (electric-spacing-replace-back "\\s-*\\* *" "%*%" 'both)))
         ((electric-spacing-looking-back "[~.] *")
          (electric-spacing-insert "*" 'both))
@@ -234,7 +253,7 @@ With a shortcut off, the doubled operator is inserted as typed."
   ;; ,----[ cases ]
   ;; | 5 < 7
   ;; | 5 <= 7
-  ;; | x << 10 = x <<- 10
+  ;; | x << 10 = x <<- 10  <- see `electric-spacing-r-shortcuts'
   ;; `----
   (cond ((looking-at " *=")
          (electric-spacing-insert "<" 'before))
@@ -344,7 +363,7 @@ With a shortcut off, the doubled operator is inserted as typed."
   ;; ,----[ cases ]
   ;; | 5 / 3
   ;; | 10 / -5
-  ;; | 5 // 3 = 5 %/% 3
+  ;; | 5 // 3 = 5 %/% 3    <- see `electric-spacing-r-shortcuts'
   ;; `----
   (unless (and (electric-spacing-r--shortcut-p 'integer-division)
                (electric-spacing-replace-back "\\s-*/ *" "%/%" 'both))
